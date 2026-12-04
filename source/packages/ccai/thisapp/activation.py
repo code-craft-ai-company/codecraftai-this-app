@@ -105,7 +105,7 @@ def activate_profile_console():
 
     logging_location = LoggingLocation(log_directory, log_basename)
 
-    file_level = RuntimeVariables.AM_LOG_LEVEL_CONSOLE
+    file_level = RuntimeVariables.AM_LOG_LEVEL_FILE
 
     _activate_profile_common(this_app)
 
@@ -186,6 +186,20 @@ def activate_profile_job(job_type: JobType):
     return
 
 
+def _expand_output_template(template: str, starttime_name: str) -> str:
+    """
+        Expands the ``%(starttime)s`` placeholder of an output directory template.  Only the placeholder is
+        replaced, any other ``%`` character in the path is kept as it is.
+
+        :param template: The output directory template.
+        :param starttime_name: The start time formatted for use in a filesystem path.
+
+        :returns: The expanded output directory.
+    """
+    rtnval = template.replace("%(starttime)s", starttime_name)
+    return rtnval
+
+
 def _activate_profile_common(this_app: ThisApplication):
     """
     """
@@ -198,7 +212,15 @@ def _activate_profile_common(this_app: ThisApplication):
     # we just loaded, these might get overridden late but that is ok
     current_traceback_policy = RuntimeVariables.AM_DIAGNOSTICS_TRACEBACK_POLICY_OVERRIDE
 
-    if current_traceback_policy is None and TRACEBACK_CONFIG.TRACEBACK_POLICY_OVERRIDE is not None:
+    if current_traceback_policy is not None:
+        if current_traceback_policy not in VALID_MEMBER_TRACE_POLICY:
+            errmsg = "Invalid traceback policy override. AM_DIAGNOSTICS_TRACEBACK_POLICY_OVERRIDE={} valid={}".format(
+                current_traceback_policy, VALID_MEMBER_TRACE_POLICY
+            )
+            raise ConfigurationError(errmsg)
+        TRACEBACK_CONFIG.TRACEBACK_POLICY_OVERRIDE = current_traceback_policy
+
+    elif TRACEBACK_CONFIG.TRACEBACK_POLICY_OVERRIDE is not None:
         if TRACEBACK_CONFIG.TRACEBACK_POLICY_OVERRIDE not in VALID_MEMBER_TRACE_POLICY:
             errmsg = "Invalid traceback policy environment value. TRACEBACK_POLICY_OVERRIDE={}".format(
                 TRACEBACK_CONFIG.TRACEBACK_POLICY_OVERRIDE
@@ -207,10 +229,6 @@ def _activate_profile_common(this_app: ThisApplication):
 
     jobtype = RuntimeVariables.AM_JOB_TYPE
     starttime_name = RuntimeVariables.AM_STARTTIME.strftime(DATETIME_FORMAT_FILESYSTEM)
-
-    fill_dict = {
-        "starttime": starttime_name
-    }
 
     job_output_directory = None
     if RuntimeVariables.AM_JOB_ID is None or RuntimeVariables.AM_JOB_ID == DefaultValue.NotSet:
@@ -228,7 +246,7 @@ def _activate_profile_common(this_app: ThisApplication):
     if jobtype == JobType.Infrastructure:
         default_dir_template = os.path.join(presence_dir, "results", "infrastructure", "%(starttime)s")
         outdir_template = default_dir_template
-        job_output_directory = outdir_template % fill_dict
+        job_output_directory = _expand_output_template(outdir_template, starttime_name)
         this_app.override_variable_value(RuntimeVariablesDesc.AM_RESULT_PATH_FOR_INFRASTRUCTURE, job_output_directory)
 
     elif jobtype == JobType.Orchestration:
@@ -236,7 +254,7 @@ def _activate_profile_common(this_app: ThisApplication):
         outdir_template = RuntimeVariables.AM_TEMPLATE_PATH_FOR_ORCHESTRATION
         if outdir_template is None:
             outdir_template = default_dir_template
-        job_output_directory = outdir_template % fill_dict
+        job_output_directory = _expand_output_template(outdir_template, starttime_name)
         this_app.override_variable_value(RuntimeVariablesDesc.AM_RESULT_PATH_FOR_ORCHESTRATION, job_output_directory)
 
     elif jobtype == JobType.Build:
@@ -244,7 +262,7 @@ def _activate_profile_common(this_app: ThisApplication):
         outdir_template = RuntimeVariables.AM_TEMPLATE_PATH_FOR_BUILD
         if outdir_template is None:
             outdir_template = default_dir_template
-        job_output_directory = outdir_template % fill_dict
+        job_output_directory = _expand_output_template(outdir_template, starttime_name)
         this_app.override_variable_value(RuntimeVariablesDesc.AM_RESULT_PATH_FOR_BUILD, job_output_directory)
 
     elif jobtype == JobType.TestRun:
@@ -253,12 +271,16 @@ def _activate_profile_common(this_app: ThisApplication):
             outdir_template = RuntimeVariables.AM_TEMPLATE_PATH_FOR_TESTS
             if outdir_template is None:
                 outdir_template = default_dir_template
-            job_output_directory = outdir_template % fill_dict
+            job_output_directory = _expand_output_template(outdir_template, starttime_name)
             this_app.override_variable_value(RuntimeVariablesDesc.AM_RESULT_PATH_FOR_TESTS, job_output_directory)
 
         else:
-            job_output_directory = RuntimeVariables.AM_OUTPUT_DIRECTORY % fill_dict
+            # An output directory given as a template is expanded once and the expanded directory becomes the
+            # output directory, so the logs and the results of the test run land in the same folder.
+            job_output_directory = _expand_output_template(RuntimeVariables.AM_OUTPUT_DIRECTORY, starttime_name)
             this_app.override_variable_value(RuntimeVariablesDesc.AM_RESULT_PATH_FOR_TESTS, job_output_directory)
+            if job_output_directory != RuntimeVariables.AM_OUTPUT_DIRECTORY:
+                this_app.override_variable_value(RuntimeVariablesDesc.AM_OUTPUT_DIRECTORY, job_output_directory)
 
     else:
         job_output_directory = os.getcwd()

@@ -14,13 +14,18 @@ __credits__ = []
 from typing import Optional
 
 import os
+import sys
 
 from ccai.errors.exceptions import SemanticError
+
+from ccai.extension.constants import EXT_MOD_SEP
 
 from ccai.thisapp.thisapplication import ThisApplication
 from ccai.thisapp.personavariables import PersonaVariablesDesc
 
-EXTENSION_MODULES_SEP = ";"
+# The separator for the module names in the `extensions` persona value.  Kept as an alias of
+# `ccai.extension.constants.EXT_MOD_SEP` (','), which is the separator the extension list is split on.
+EXTENSION_MODULES_SEP = EXT_MOD_SEP
 
 class AppPersona:
 
@@ -112,6 +117,7 @@ def establish_app_persona(*, name: str, logger_name: str, log_basename: str, pre
         this_app.override_variable_value(PersonaVariablesDesc.AM_PRESENCE_DIR, AppPersona.AM_PRESENCE_DIR)
         this_app.override_variable_value(PersonaVariablesDesc.AM_SERVICE_NAME, AppPersona.AM_SERVICE_NAME)
         this_app.override_variable_value(PersonaVariablesDesc.AM_EXTENSIONS, AppPersona.AM_EXTENSIONS)        
+        this_app.override_variable_value(PersonaVariablesDesc.AM_SETTINGS_FILENAME, AppPersona.AM_SETTINGS_FILENAME)
 
     return
 
@@ -128,7 +134,9 @@ def reset_app_persona() -> None:
         Everything `establish_app_persona` sets is cleared, including the
         configured super factory: it is built from the persona's extension
         modules, so leaving it in place would hand the next persona the
-        previous one's extensions.
+        previous one's extensions.  The application instance cached by the
+        variable accessors and the 'runtime variables resolved' flag are
+        cleared as well, so variables are read from the next persona.
 
         .. warning::
             For tests only. Resetting a live application's persona leaves any
@@ -157,6 +165,17 @@ def reset_app_persona() -> None:
         AppPersona.AM_SETTINGS_FILENAME = None
         AppPersona.AM_EXTENSIONS = None
         AppPersona.AM_SERVICE_NAME = None
+
+        # The accessors cache the application instance on their class; drop it so the next
+        # persona's instance is used.
+        from ccai.thisapp.appvaraccessor import AppVarAccessor
+        AppVarAccessor._this_app = None
+
+        # Only reset the runtime variables flag when that module was loaded, importing it here
+        # would pull in the runtime tier for applications that never use it.
+        runtimevariables_module = sys.modules.get("ccai.thisapp.runtimevariables")
+        if runtimevariables_module is not None:
+            runtimevariables_module.RUNTIME_VARIABLES_RESOLVED = False
     finally:
         wellknown.SINGLETON_LOCK.release()
 

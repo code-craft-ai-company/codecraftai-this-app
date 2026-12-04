@@ -80,8 +80,12 @@ def ConfiguredSuperFactorySingleton():
             extension_modules_value: str = this_app.get_variable_value(PersonaVariablesDesc.AM_EXTENSIONS)
             
             if extension_modules_value is not None and len(extension_modules_value) > 0:
-                extension_modules_value.strip()
-                extension_modules = extension_modules_value.split(EXT_MOD_SEP)
+                # Items are separated by `EXT_MOD_SEP` (','); whitespace around an item is not part of the
+                # module name and empty items are ignored.
+                for module_item in extension_modules_value.split(EXT_MOD_SEP):
+                    module_name = module_item.strip()
+                    if len(module_name) > 0:
+                        extension_modules.append(module_name)
             
             CONFIGURED_SUPER_FACTORY = SuperFactory(extension_modules)
     finally:
