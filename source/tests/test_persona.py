@@ -29,7 +29,7 @@ def install_stub_modules():
     sys.modules["ccai.extension"] = extension_pkg
 
     constants_module = types.ModuleType("ccai.extension.constants")
-    constants_module.EXT_MOD_SEP = ";"
+    constants_module.EXT_MOD_SEP = ","
     sys.modules["ccai.extension.constants"] = constants_module
 
     factory_pkg = types.ModuleType("ccai.extension.factory")
@@ -79,7 +79,7 @@ class TestPersona(unittest.TestCase):
             presence_dir="/tmp/demo",
             log_directory="/tmp/demo/logs",
             settings_file="settings.config",
-            extensions="mod1;mod2",
+            extensions="mod1,mod2",
             service_name="demo-service",
         )
 

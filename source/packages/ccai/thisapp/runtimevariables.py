@@ -22,7 +22,7 @@ from ccai.xmodules.xdatetime import (
 )
 from ccai.xmodules.xlogging.levels import LogLevel
 
-from ccai.thisapp.appvardesc import AppVarDesc
+from ccai.thisapp.appvardesc import AppVarDesc, VariableSource
 from ccai.thisapp.appvaraccessor import AppVarAccessor
 from ccai.thisapp.contextpaths import ContextPaths
 from ccai.thisapp.personavariables import PersonaVariablesDesc, PersonaVariables
@@ -51,7 +51,10 @@ def default_starttime():
 
 class RuntimeVariablesDesc(PersonaVariablesDesc):
 
-    AM_ACTIVATION_PROFILE = AppVarDesc(default=None)
+    # The activation profile is a process-local marker: it is never exported to, or read from, the environment,
+    # so a child process can activate its own profile.  Children still inherit the start time, job id and output
+    # directory of their parent through the environment.
+    AM_ACTIVATION_PROFILE = AppVarDesc(default=None, overrides=False, source=VariableSource.NONE)
     AM_AUTOMATION_POD = AppVarDesc(default=DefaultValue.NotSet)
 
     AM_BUG_SERVER_TYPE = AppVarDesc(default=None)
@@ -74,7 +77,7 @@ class RuntimeVariablesDesc(PersonaVariablesDesc):
     AM_DIAGNOSTICS_PRERUN = AppVarDesc(default=None, context_path=ContextPaths.DIAGNOSTICS_PRERUN)
     AM_DIAGNOSTICS_TRACEBACK_POLICY_OVERRIDE = AppVarDesc(default=None, context_path=ContextPaths.DIAGNOSTICS_TRACEBACK_POLICY_OVERRIDE)
 
-    AM_INTERACTIVE_CONSOLE = AppVarDesc(default=False)
+    AM_INTERACTIVE_CONSOLE = AppVarDesc(default=False, converter=parse_bool)
 
     AM_RUN_ID = AppVarDesc(default=DefaultValue.NotSet, context_path=ContextPaths.RUNID)
 

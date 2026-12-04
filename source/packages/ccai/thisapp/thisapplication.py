@@ -16,14 +16,23 @@ from typing import Any, Optional, Union
 import os
 
 from configparser import ConfigParser
+from datetime import datetime
 
 from ccai.errors.exceptions import SemanticError
+
+from ccai.xmodules.xdatetime import DATETIME_FORMAT_TIMESTAMP
 
 from ccai.thisapp.appvardesc import AppVarDesc, VariableSource, ValueConverter
 from ccai.thisapp.appvarset import AppVarSet
 from ccai.thisapp.context import Context
 
 from ccai.thisapp.personavariables import PersonaVariablesDesc
+
+
+# The separator used to join list values when they are exported to the environment of child
+# processes.  It matches the separator used by `ccai.extension` for extension module lists
+# (``EXT_MOD_SEP``) so a child process splits the value back into the same items.
+ENVIRONMENT_LIST_SEP = ","
 
 
 class ThisApplication:
@@ -169,11 +178,15 @@ class ThisApplication:
             :param variable_desc: A description of the variable being retrieved.
             :param default: The default value to return if the variable is not found.
             :param converter: A lambda expression of function that will convert the str value to a consumable python type.
+                              When no `converter` is passed, the converter declared on the variable description is
+                              applied, but only when the raw value is a string (environment, settings file or a string
+                              default); override values that are already python objects are returned as-is.
 
-            :returns: A str value or type if a converter was passed.
+            :returns: A str value or type if a converter was passed or declared, or `None` when an optional variable
+                      has no value.
 
             ..note:: The values being input as the default should be in string format.  The value coming out of this function will be a string unless
-                     a `converter` parameter is provided. 
+                     a `converter` parameter is provided or declared on the variable description.
         """
 
         vkey = variable_desc.key
@@ -204,7 +217,7 @@ class ThisApplication:
             if vval is not ...:
                 self._application_variables[vkey] = vval
             elif not variable_desc.required:
-                vval = ...
+                vval = None
                 self._application_variables[vkey] = vval
             else:
                 errmsg = f"The '{sname}->{vname}' setting is required."
@@ -213,8 +226,11 @@ class ThisApplication:
         else:
             vval = self._application_variables[vkey]
 
-        if converter is not None and vval is not None:
-            vval = converter(vval)
+        if converter is not None:
+            if vval is not None:
+                vval = converter(vval)
+        elif variable_desc.converter is not None and isinstance(vval, str):
+            vval = variable_desc.converter(vval)
 
         return vval
 
@@ -235,9 +251,7 @@ class ThisApplication:
         self._application_variables[vkey] = new_value
         
         if variable_desc.source & VariableSource.ENVIRONMENT and variable_desc.overrides:
-            envval = new_value
-            if not isinstance(new_value, str):
-                envval = str(new_value)
+            envval = self._format_environment_value(new_value)
             os.environ[vname] = envval
         
         # We only support overriding a subset of ThisApplication members in this way as only
@@ -280,6 +294,29 @@ class ThisApplication:
                 self._resolved_variables[vkey] = True
 
         return
+
+    def _format_environment_value(self, value: Any) -> str:
+        """
+            Formats an override value as the text that is exported to the environment, so that a child process
+            reading the environment variable can convert it back to the same value.
+
+            :param value: The override value to format.
+
+            :returns: The text to store in the environment variable.  A `datetime` is formatted with
+                      `DATETIME_FORMAT_TIMESTAMP` (which `resolve_runtime_variables` parses), a list or tuple is joined
+                      with `ENVIRONMENT_LIST_SEP` and any other non-string value is passed through `str`.
+        """
+
+        if isinstance(value, str):
+            rtnval = value
+        elif isinstance(value, datetime):
+            rtnval = value.strftime(DATETIME_FORMAT_TIMESTAMP)
+        elif isinstance(value, (list, tuple)):
+            rtnval = ENVIRONMENT_LIST_SEP.join([str(item) for item in value])
+        else:
+            rtnval = str(value)
+
+        return rtnval
 
     def _perform_variable_resolution(self, var_desc: AppVarDesc):
         """

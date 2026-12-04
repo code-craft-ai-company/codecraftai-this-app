@@ -19,6 +19,7 @@ import re
 from collections.abc import MutableMapping
 
 REGEX_PATH_VALIDATOR = re.compile(r"/{1}([-a-zA-Z0-9_.]+)")
+REGEX_ABSOLUTE_PATH_VALIDATOR = re.compile(r"(/[-a-zA-Z0-9_.]+)+/?")
 REGEX_SINGLE_PATH_VALIDATOR = re.compile(r"^[-a-zA-Z0-9_.]+$")
 
 
@@ -29,14 +30,17 @@ def validate_path_name(path: str) -> List[str]:
         :param path: The path to validate and determine its parts.
 
         :returns: The separate parts of the path provided.
-                  Supports absolute paths starting with '/' and single-segment names.
+                  Supports absolute paths starting with '/' and single-segment names.  An empty list is
+                  returned for a path that contains characters that are not valid in a path segment.
     """
 
     if path is None:
         parts = []
     elif path.startswith("/"):
-        mobj = REGEX_PATH_VALIDATOR.findall(path)
-        parts = list(mobj) if mobj is not None else []
+        if REGEX_ABSOLUTE_PATH_VALIDATOR.fullmatch(path) is not None:
+            parts = REGEX_PATH_VALIDATOR.findall(path)
+        else:
+            parts = []
     else:
         if "/" in path:
             parts = []
@@ -237,7 +241,7 @@ class ContextCursor:
                 found_node = dref[leaf_name]
                 if len(path_parts) > 1:
                     if isinstance(found_node, (dict, MutableMapping)):
-                        found_node = self._remove(found_node, path, path_parts[1:])
+                        found_node = self._remove(found_node, path, path_parts[1:], ignore_missing=ignore_missing)
                     elif not ignore_missing:
                         raise LookupError("Context remove failure for path=%s" % path)
                 else:
@@ -442,7 +446,7 @@ class Context:
                 found_node = dref[leaf_name]
                 if len(path_parts) > 1:
                     if isinstance(found_node, (dict, MutableMapping)):
-                        found_node = self._remove(found_node, path, path_parts[1:])
+                        found_node = self._remove(found_node, path, path_parts[1:], ignore_missing=ignore_missing)
                     elif not ignore_missing:
                         raise LookupError("Context remove failure for path=%s" % path)
                 else:
